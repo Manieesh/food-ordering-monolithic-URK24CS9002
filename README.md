@@ -1,27 +1,37 @@
-# Food Ordering System — Monolithic Architecture
+# FoodExpress — Online Food Ordering System
 
 **Student:** Manieesh Kumar R  
 **Register Number:** URK24CS9002  
-**Repository:** [food-ordering-monolithic-URK24CS9002](https://github.com/Manieesh/food-ordering-monolithic-URK24CS9002)
+**Architecture:** Monolithic  
+**Repository:** https://github.com/Manieesh/food-ordering-monolithic-URK24CS9002
 
-A web-based Online Food Ordering Application implemented as a **single Flask application** with one shared SQLite database. The project follows the structure and requirements in the assignment PDF.
+FoodExpress is a responsive online food ordering application built with one Flask backend and a shared SQLite database. The customer storefront supports browsing, cart, checkout and order tracking. A protected administrator workspace manages restaurants, menu items, order progress and delivery assignments.
 
-## Required features
+## Eight assignment features
 
-1. User Management — registration, login, logout and customer profile.
-2. Restaurant Management — restaurant listing and restaurant information.
-3. Menu Management — food items, descriptions and prices.
-4. Shopping Cart — add, remove and update item quantities.
-5. Order Management — checkout and order-detail generation.
-6. Payment Management — simulated payment and payment status.
-7. Order Tracking — view order status.
-8. Delivery Management — delivery assignment and delivery-status updates.
+| # | Feature | Implementation |
+|---:|---|---|
+| 1 | User Management | Customer registration, login, logout and profile updates |
+| 2 | Restaurant Management | Admin can create, edit and archive restaurants |
+| 3 | Menu Management | Admin can create, edit and archive menu items; customers browse available items |
+| 4 | Shopping Cart | Add items, change quantities and remove items |
+| 5 | Order Management | Checkout creates an order and order-item records |
+| 6 | Payment Management | Simulated UPI/card payment and cash-on-delivery status |
+| 7 | Order Tracking | Customers see order progress and payment/delivery state |
+| 8 | Delivery Management | Admin assigns delivery partner details and updates delivery status |
+
+## Demo administrator account
+
+- **Email:** `admin@foodexpress.local`
+- **Password:** `Admin@123`
+
+Use this account to open the Management section. It is a classroom demo credential: change it before any public or production deployment. Customer accounts can be created from the Sign in dialog.
 
 ## Architecture
 
-Customer / Browser → HTML/CSS/JavaScript frontend → **one Flask application** containing all eight feature modules → shared SQLite database.
+Customer / Browser → HTML, CSS and JavaScript frontend → **one Flask application** containing all eight feature areas → shared SQLite database.
 
-See `diagrams/monolithic-architecture.png` and `documentation/architecture-explanation.md`.
+The application is a monolith: all backend features run in one Flask process and share the same database. No microservices or API gateway are used.
 
 ## Project structure
 
@@ -32,7 +42,10 @@ food-ordering-monolithic-URK24CS9002/
 ├── requirements.txt
 ├── database/
 ├── templates/
+│   └── index.html
 ├── static/
+│   ├── app.js
+│   └── style.css
 ├── documentation/
 │   └── architecture-explanation.md
 ├── diagrams/
@@ -40,10 +53,10 @@ food-ordering-monolithic-URK24CS9002/
 └── screenshots/
 ```
 
-## Run locally (Windows)
+## Run on Windows
 
 1. Install Python 3.10 or newer.
-2. Open this project folder in VS Code or a terminal.
+2. Open the repository folder in VS Code.
 3. Create and activate a virtual environment:
 
    ```powershell
@@ -57,27 +70,37 @@ food-ordering-monolithic-URK24CS9002/
    pip install -r requirements.txt
    ```
 
-5. Start the application:
+5. Start Flask:
 
    ```powershell
    python app.py
    ```
 
-6. Open http://127.0.0.1:5000 in your browser.
+6. Visit http://127.0.0.1:5000.
 
-The SQLite database is created automatically at `database/food_ordering.db` on first run. Sample restaurant and menu data are seeded automatically.
+The SQLite database is automatically created at `database/food_ordering.db`. The first run seeds a sample restaurant, menu items and the demo administrator.
 
-## Demo flow
+## Suggested demonstration
 
-Register an account → log in → browse menu → add items to cart → checkout using the simulated payment option → view order tracking. Delivery and order status management endpoints are available for demonstration.
+1. Sign in with the demo administrator and show the Management section.
+2. Add or edit a restaurant and menu item.
+3. Log out and create a customer account.
+4. Browse the menu and add items to the basket.
+5. Change item quantities and complete checkout using a simulated payment.
+6. Open My Orders and show the tracking information.
+7. Sign back in as administrator; update the order status and assign a delivery partner.
+8. Return to the customer account and refresh the order updates.
 
-## Notes
+## Technology stack
 
-- Payments are simulated; no real payment gateway or money transfer is involved.
-- This is an academic demonstration application, not a production payment or delivery platform.
-- Do not commit real passwords, API keys or private customer data.
-- Add genuine application screenshots to `screenshots/` after running and testing locally.
+- Frontend: HTML5, CSS3, JavaScript
+- Backend: Python, Flask
+- Database: SQLite
+- Authentication: Flask sessions and Werkzeug password hashing
 
-## Technology
+## Important notes
 
-Python, Flask, SQLite, HTML, CSS and vanilla JavaScript.
+- Payment methods are simulated. No real payment is processed.
+- The administrator credentials are for local academic demonstration only.
+- Add genuine screenshots from your running application to the `screenshots/` folder before submission.
+- Do not commit real customer information, secrets or production passwords.
