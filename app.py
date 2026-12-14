@@ -388,7 +388,7 @@ def update_order_status(order_id):
     if status not in allowed:
         return json_error("Invalid order status.")
     db = get_db()
-    cur = db.execute("UPDATE orders SET status=? WHERE id=?", (status, order_id))
+    cur = db.execute("UPDATE orders SET status=? WHERE id=? AND user_id=?", (status, order_id, session["user_id"]))
     if cur.rowcount == 0:
         return json_error("Order not found.", 404)
     db.commit()
