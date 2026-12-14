@@ -41,6 +41,7 @@ def init_db():
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL,
+        is_admin INTEGER NOT NULL DEFAULT 0,
         phone TEXT DEFAULT '',
         address TEXT DEFAULT '',
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -100,6 +101,12 @@ def init_db():
         updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
     """)
+    user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+    if "is_admin" not in user_columns:
+        db.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+    if db.execute("SELECT id FROM users WHERE email=?", ("admin@foodexpress.local",)).fetchone() is None:
+        db.execute("INSERT INTO users(name,email,password_hash,is_admin) VALUES(?,?,?,1)",
+                   ("FoodExpress Admin", "admin@foodexpress.local", generate_password_hash("Admin@123")))
     if db.execute("SELECT COUNT(*) FROM restaurants").fetchone()[0] == 0:
         cur = db.execute("INSERT INTO restaurants(name,cuisine,address) VALUES(?,?,?)",
                          ("Green Bowl Kitchen", "Multi-cuisine", "Coimbatore, Tamil Nadu"))
@@ -124,7 +131,7 @@ def current_user():
     user_id = session.get("user_id")
     if not user_id:
         return None
-    return get_db().execute("SELECT id,name,email,phone,address FROM users WHERE id=?", (user_id,)).fetchone()
+    return get_db().execute("SELECT id,name,email,phone,address,is_admin FROM users WHERE id=?", (user_id,)).fetchone()
 
 
 def login_required(fn):
@@ -132,6 +139,17 @@ def login_required(fn):
     def wrapper(*args, **kwargs):
         if current_user() is None:
             return json_error("Please log in to continue.", 401)
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def admin_required(fn):
+    @wraps(fn)
+    @login_required
+    def wrapper(*args, **kwargs):
+        user = current_user()
+        if not user or not user["is_admin"]:
+            return json_error("Administrator access is required.", 403)
         return fn(*args, **kwargs)
     return wrapper
 
@@ -203,7 +221,7 @@ def list_restaurants():
 
 
 @app.post("/api/restaurants")
-@login_required
+@admin_required
 def create_restaurant():
     data = request.get_json(silent=True) or {}
     if not all(str(data.get(k, "")).strip() for k in ("name", "cuisine", "address")):
@@ -225,7 +243,7 @@ def list_menu():
 
 
 @app.post("/api/menu")
-@login_required
+@admin_required
 def create_menu_item():
     data = request.get_json(silent=True) or {}
     try:
@@ -243,6 +261,57 @@ def create_menu_item():
         str(data.get("description", "")), price, str(data.get("emoji", "🍲"))))
     db.commit()
     return jsonify({"menu_item_id": cur.lastrowid}), 201
+
+
+@app.patch("/api/restaurants/<int:restaurant_id>")
+@admin_required
+def edit_restaurant(restaurant_id):
+    data = request.get_json(silent=True) or {}
+    fields = {k: str(data.get(k, "")).strip() for k in ("name", "cuisine", "address")}
+    if not all(fields.values()):
+        return json_error("Name, cuisine and address are required.")
+    db = get_db()
+    cur = db.execute("UPDATE restaurants SET name=?,cuisine=?,address=? WHERE id=?",
+                     (fields["name"], fields["cuisine"], fields["address"], restaurant_id))
+    db.commit()
+    return (jsonify({"message":"Restaurant updated"}) if cur.rowcount else json_error("Restaurant not found.",404))
+
+
+@app.delete("/api/restaurants/<int:restaurant_id>")
+@admin_required
+def remove_restaurant(restaurant_id):
+    db = get_db()
+    cur = db.execute("UPDATE restaurants SET is_active=0 WHERE id=?", (restaurant_id,))
+    db.commit()
+    return (jsonify({"message":"Restaurant archived"}) if cur.rowcount else json_error("Restaurant not found.",404))
+
+
+@app.patch("/api/menu/<int:item_id>")
+@admin_required
+def edit_menu_item(item_id):
+    data = request.get_json(silent=True) or {}
+    try:
+        price = float(data.get("price"))
+        if price < 0: raise ValueError()
+    except (TypeError, ValueError):
+        return json_error("Enter a valid non-negative price.")
+    name = str(data.get("name", "")).strip()
+    if not name: return json_error("Menu item name is required.")
+    db = get_db()
+    cur = db.execute("UPDATE menu_items SET name=?,description=?,price=?,emoji=? WHERE id=?",
+                     (name, str(data.get("description", "")).strip(), price,
+                      str(data.get("emoji", "🍲")), item_id))
+    db.commit()
+    return (jsonify({"message":"Menu item updated"}) if cur.rowcount else json_error("Menu item not found.",404))
+
+
+@app.delete("/api/menu/<int:item_id>")
+@admin_required
+def remove_menu_item(item_id):
+    db = get_db()
+    cur = db.execute("UPDATE menu_items SET is_available=0 WHERE id=?", (item_id,))
+    db.commit()
+    return (jsonify({"message":"Menu item archived"}) if cur.rowcount else json_error("Menu item not found.",404))
 
 
 # 4. SHOPPING CART
@@ -377,22 +446,30 @@ def get_order(order_id):
     return jsonify({"order": data})
 
 
-# Delivery and order status updates are exposed for classroom demonstration.
-# A production system must protect these management routes with staff/admin roles.
-@app.patch("/api/orders/<int:order_id>/status")
-@login_required
-def update_order_status(order_id):
-    data = request.get_json(silent=True) or {}
-    status = str(data.get("status", "")).lower()
-    allowed = {"placed", "confirmed", "preparing", "out_for_delivery", "delivered", "cancelled"}
-    if status not in allowed:
-        return json_error("Invalid order status.")
-    db = get_db()
-    cur = db.execute("UPDATE orders SET status=? WHERE id=? AND user_id=?", (status, order_id, session["user_id"]))
-    if cur.rowcount == 0:
-        return json_error("Order not found.", 404)
+@app.get("/api/admin/orders")
+@admin_required
+def admin_orders():
+    rows = get_db().execute("""SELECT o.*,u.name AS customer_name,u.phone AS customer_phone,
+        p.method AS payment_method,p.status AS payment_status,d.id AS delivery_id,
+        d.delivery_person,d.phone AS delivery_phone,d.status AS delivery_status
+        FROM orders o JOIN users u ON u.id=o.user_id
+        LEFT JOIN payments p ON p.order_id=o.id LEFT JOIN deliveries d ON d.order_id=o.id
+        ORDER BY o.id DESC""").fetchall()
+    return jsonify({"orders":[dict(r) for r in rows]})
+
+
+@app.patch("/api/admin/orders/<int:order_id>/status")
+@admin_required
+def admin_update_order_status(order_id):
+    data=request.get_json(silent=True) or {}
+    status=str(data.get("status","")).lower()
+    allowed={"placed","confirmed","preparing","out_for_delivery","delivered","cancelled"}
+    if status not in allowed: return json_error("Invalid order status.")
+    db=get_db()
+    cur=db.execute("UPDATE orders SET status=? WHERE id=?",(status,order_id))
+    if not cur.rowcount: return json_error("Order not found.",404)
     db.commit()
-    return jsonify({"message": "Order status updated", "status": status})
+    return jsonify({"message":"Order status updated"})
 
 
 @app.get("/api/deliveries")
@@ -403,24 +480,28 @@ def list_deliveries():
     return jsonify({"deliveries": [dict(r) for r in rows]})
 
 
-@app.patch("/api/deliveries/<int:delivery_id>")
-@login_required
+@app.get("/api/admin/deliveries")
+@admin_required
+def admin_deliveries():
+    rows=get_db().execute("""SELECT d.*,o.id AS order_id,u.name AS customer_name,u.address AS customer_address
+        FROM deliveries d JOIN orders o ON o.id=d.order_id JOIN users u ON u.id=o.user_id
+        ORDER BY d.id DESC""").fetchall()
+    return jsonify({"deliveries":[dict(r) for r in rows]})
+
+
+@app.patch("/api/admin/deliveries/<int:delivery_id>")
+@admin_required
 def update_delivery(delivery_id):
-    data = request.get_json(silent=True) or {}
-    status = str(data.get("status", "")).lower()
-    allowed = {"pending", "assigned", "picked_up", "delivered"}
-    if status not in allowed:
-        return json_error("Invalid delivery status.")
-    db = get_db()
-    delivery = db.execute("""SELECT d.id FROM deliveries d JOIN orders o ON o.id=d.order_id
-        WHERE d.id=? AND o.user_id=?""", (delivery_id, session["user_id"])).fetchone()
-    if not delivery:
-        return json_error("Delivery not found.", 404)
-    db.execute("""UPDATE deliveries SET delivery_person=?,phone=?,status=?,updated_at=CURRENT_TIMESTAMP
-        WHERE id=?""", (str(data.get("delivery_person", "Not assigned")),
-        str(data.get("phone", "")), status, delivery_id))
+    data=request.get_json(silent=True) or {}
+    status=str(data.get("status","")).lower()
+    allowed={"pending","assigned","picked_up","delivered"}
+    if status not in allowed: return json_error("Invalid delivery status.")
+    db=get_db()
+    cur=db.execute("""UPDATE deliveries SET delivery_person=?,phone=?,status=?,updated_at=CURRENT_TIMESTAMP
+        WHERE id=?""",(str(data.get("delivery_person","")).strip(),str(data.get("phone","")).strip(),status,delivery_id))
+    if not cur.rowcount: return json_error("Delivery not found.",404)
     db.commit()
-    return jsonify({"message": "Delivery updated"})
+    return jsonify({"message":"Delivery updated"})
 
 
 @app.errorhandler(404)
