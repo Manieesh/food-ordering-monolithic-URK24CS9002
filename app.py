@@ -104,11 +104,16 @@ def init_db():
     user_columns = {row["name"] for row in db.execute("PRAGMA table_info(users)").fetchall()}
     if "is_admin" not in user_columns:
         db.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
-    if db.execute("SELECT id FROM users WHERE email=?", ("admin@foodexpress.local",)).fetchone() is None:
+    admin_email = "admin@foodexpress.local"
+    admin_password_hash = generate_password_hash("Admin@123")
+    admin_exists = db.execute("SELECT id FROM users WHERE email=?", (admin_email,)).fetchone()
+    if admin_exists is None:
         db.execute("INSERT INTO users(name,email,password_hash,is_admin) VALUES(?,?,?,1)",
-                   ("FoodExpress Admin", "admin@foodexpress.local", generate_password_hash("Admin@123")))
+                   ("FoodExpress Admin", admin_email, admin_password_hash))
     else:
-        db.execute("UPDATE users SET is_admin=1 WHERE email=?", ("admin@foodexpress.local",))
+        # Reset the local classroom demo account to the documented credentials.
+        db.execute("UPDATE users SET name=?,password_hash=?,is_admin=1 WHERE email=?",
+                   ("FoodExpress Admin", admin_password_hash, admin_email))
     if db.execute("SELECT COUNT(*) FROM restaurants").fetchone()[0] == 0:
         cur = db.execute("INSERT INTO restaurants(name,cuisine,address) VALUES(?,?,?)",
                          ("Green Bowl Kitchen", "Multi-cuisine", "Coimbatore, Tamil Nadu"))
