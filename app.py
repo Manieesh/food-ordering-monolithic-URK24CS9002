@@ -107,6 +107,8 @@ def init_db():
     if db.execute("SELECT id FROM users WHERE email=?", ("admin@foodexpress.local",)).fetchone() is None:
         db.execute("INSERT INTO users(name,email,password_hash,is_admin) VALUES(?,?,?,1)",
                    ("FoodExpress Admin", "admin@foodexpress.local", generate_password_hash("Admin@123")))
+    else:
+        db.execute("UPDATE users SET is_admin=1 WHERE email=?", ("admin@foodexpress.local",))
     if db.execute("SELECT COUNT(*) FROM restaurants").fetchone()[0] == 0:
         cur = db.execute("INSERT INTO restaurants(name,cuisine,address) VALUES(?,?,?)",
                          ("Green Bowl Kitchen", "Multi-cuisine", "Coimbatore, Tamil Nadu"))
